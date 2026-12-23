@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#E3F0EA">
+<title>Roll, pass, steal!</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23A8152C'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='9' cy='9' r='3'/%3E%3Ccircle cx='23' cy='9' r='3'/%3E%3Ccircle cx='16' cy='16' r='3'/%3E%3Ccircle cx='9' cy='23' r='3'/%3E%3Ccircle cx='23' cy='23' r='3'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --mint: #E3F0EA;
+    --green: #123A2D;
+    --red: #A8152C;
+    --yellow: #F6C445;
+    --white: #fff;
+    --dice: clamp(92px, 17vh, 150px);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { background: var(--mint); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--mint);
+    color: var(--green);
+    font: 500 1.0625rem/1.4 ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+  .app {
+    width: 100%;
+    max-width: 560px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  h1, h2, p, ol { margin: 0; }
+  h1, h2 { font-weight: 800; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+  h1:focus { outline: none; }
+
+  /* Buttons */
+  button {
+    font: inherit;
+    font-weight: 800;
+    color: var(--green);
+    border: 0;
+    border-radius: 24px;
+    min-height: 48px;
+    padding: 10px 18px;
+    background: var(--white);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:focus-visible { outline: 4px solid var(--green); outline-offset: 3px; }
+  .big { width: 100%; min-height: 64px; border-radius: 32px; font-size: 1.375rem; }
+  .red { background: var(--red); color: var(--white); }
+  .yellow { background: var(--yellow); }
+
+  /* Header */
+  header { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+  header h1 { font-size: 1.5rem; flex: 1; min-width: 0; }
+  .lang { margin-left: auto; display: flex; padding: 4px; border-radius: 28px; background: var(--white); flex: none; }
+  .lang button { min-width: 52px; padding: 0 10px; background: transparent; }
+  .lang button[aria-pressed="true"] { background: var(--green); color: var(--white); }
+
+  main, section { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+
+  /* Start and End */
+  .poster { justify-content: center; gap: 18px; }
+  .poster h1 { font-size: clamp(3rem, 15vw, 5rem); line-height: .98; }
+  .card { background: var(--white); border-radius: 32px; padding: 22px; }
+  .steps { list-style: none; counter-reset: s; display: grid; gap: 14px; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; }
+  .steps li::before { content: counter(s); }
+  .steps li::before, .num {
+    display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+    background: var(--yellow); color: var(--green); font-weight: 800;
+  }
+  .players { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 22px; border-radius: 32px; background: var(--white); font-weight: 800; }
+  .players > span { flex: 1; line-height: 1.2; }
+  .players button { flex: none; width: 48px; padding: 0; font-size: 1.75rem; line-height: 1; }
+  .players button[aria-disabled="true"] { opacity: .35; cursor: default; }
+  .players output { flex: none; min-width: 44px; text-align: center; font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+  #savedCard { display: grid; gap: 8px; }
+  #savedCard h2 { font-size: 1.875rem; }
+  #endText { font-size: 1.5rem; font-weight: 700; line-height: 1.35; }
+
+  /* Strip above the dice */
+  .strip {
+    display: flex; align-items: center; gap: 12px; min-height: 56px;
+    padding: 4px 4px 4px 22px; border-radius: 28px;
+    background: var(--green); color: var(--white); font-weight: 800;
+  }
+  .strip.up { background: var(--red); }
+  #winRule { font-size: 1.25rem; }
+  #clock { font-size: 2.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  #timeNote { flex: 1; line-height: 1.2; }
+  #pause { margin-left: auto; }
+
+  /* Dice */
+  #dice {
+    align-self: center; display: grid; place-items: center;
+    width: calc(var(--dice) * 1.7); height: calc(var(--dice) * 1.3);
+    padding: 0; background: transparent; border-radius: 40px;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  #dice[aria-disabled="true"] { cursor: default; }
+  .scene { width: var(--dice); height: var(--dice); perspective: 700px; display: block; }
+  .tilt, .cube { display: block; width: 100%; height: 100%; transform-style: preserve-3d; position: relative; }
+  .tilt { transform: rotateX(-16deg) rotateY(-20deg); }
+  .cube.spin { transition: transform var(--roll) cubic-bezier(.2, .7, .25, 1); }
+  .scene.hop { animation: hop var(--roll) ease-out; }
+  @keyframes hop {
+    0%, 100% { translate: 0 0; }
+    30% { translate: 0 -16%; }
+    62% { translate: 0 3%; }
+    80% { translate: 0 -4%; }
+  }
+  .scene.fade { animation: fade var(--roll) linear; }
+  @keyframes fade { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+  .face {
+    position: absolute; inset: 0; padding: 14%;
+    display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center;
+    background: var(--red); border-radius: 14%;
+    box-shadow: inset 0 0 calc(var(--dice) * .16) rgba(18, 58, 45, .55);
+  }
+  .face i { width: 74%; aspect-ratio: 1; border-radius: 50%; background: var(--white); }
+
+  /* Result panel */
+  .panel { min-height: 160px; padding: 16px 20px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+  .panel.win { background: var(--yellow); }
+  .panel h2 { display: flex; align-items: center; gap: 12px; font-size: clamp(1.85rem, 8.6vw, 2.5rem); }
+  .panel .num { flex: none; width: 52px; height: 52px; font-size: 1.75rem; letter-spacing: 0; background: var(--green); color: var(--white); }
+  #detail { font-size: 1.375rem; font-weight: 600; line-height: 1.32; }
+  #next { font-size: 1.125rem; font-weight: 800; }
+  #rules { font-size: 1.125rem; }
+  #choices { list-style: none; padding: 0; display: grid; gap: 10px; }
+  #choices li { display: grid; grid-template-columns: 36px 1fr; gap: 10px; }
+
+  /* Ready button or hint, always in the same place */
+  .slot { position: sticky; bottom: 0; padding: 4px 0; background: var(--mint); z-index: 1; }
+  #waiting { min-height: 64px; display: grid; align-content: center; gap: 2px; text-align: center; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+  #turn { font-size: 1.625rem; }
+  #hint { font-size: 1.125rem; }
+
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 id="heading" tabindex="-1" hidden></h1>
+    <div class="lang" role="group" aria-label="Language / Taal">
+      <button type="button" data-lang="en" lang="en" aria-label="EN, English">EN</button>
+      <button type="button" data-lang="af" lang="af" aria-label="AF, Afrikaans">AF</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="startScreen" class="poster">
+      <h1 id="startTitle" tabindex="-1" data-t="title"></h1>
+      <div id="savedCard" class="card">
+        <p data-t="savedTitle"></p>
+        <h2 id="savedTurn"></h2>
+        <p id="savedNote" data-t="clockRuns"></p>
+      </div>
+      <button type="button" id="continue" class="big red" data-t="continue"></button>
+      <button type="button" id="newGame" class="big yellow" data-t="newGame"></button>
+      <ol id="steps" class="card steps">
+        <li><span data-t="how1"></span></li>
+        <li><span data-t="how2"></span></li>
+        <li><span data-t="how3"></span></li>
+      </ol>
+      <div id="playersRow" class="players" role="group" aria-labelledby="askPlayers">
+        <span id="askPlayers" data-t="askPlayers"></span>
+        <button type="button" id="fewer" class="yellow">−</button>
+        <output id="players"></output>
+        <button type="button" id="more" class="yellow">+</button>
+      </div>
+      <button type="button" id="start" class="big red" data-t="start"></button>
+    </section>
+
+    <section id="playScreen" hidden>
+      <div id="openStrip" class="strip"><span id="winRule"></span></div>
+      <div id="timeStrip" class="strip">
+        <span id="clock" role="timer" aria-live="off"></span>
+        <span id="timeNote" role="status"></span>
+        <button type="button" id="pause" class="yellow"></button>
+      </div>
+
+      <button type="button" id="dice">
+        <span class="scene"><span class="tilt"><span class="cube" id="cube"></span></span></span>
+      </button>
+
+      <div id="panel" class="card panel">
+        <p id="rules"></p>
+        <h2 id="result"><span class="num" id="resultNum"></span><span id="resultName"></span></h2>
+        <p id="detail"></p>
+        <p id="next"></p>
+        <ol id="choices"></ol>
+      </div>
+
+      <div class="slot">
+        <div id="waiting"><p id="turn"></p><p id="hint"></p></div>
+        <button type="button" id="ready" class="big red"></button>
+      </div>
+    </section>
+
+    <section id="endScreen" class="poster" hidden>
+      <div class="card"><p id="endText" data-t="endText"></p></div>
+      <button type="button" id="again" class="big red" data-t="again"></button>
+    </section>
+  </main>
+
+  <p id="live" class="sr" aria-live="polite" aria-atomic="true"></p>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Settings ---------- */
+  const GAME_MS = 10 * 60 * 1000;      // Main game length
+  const MIN_PLAYERS = 3;               // "Stir trouble" needs two other players
+  const MAX_PLAYERS = 30;
+  const SAVE_KEY = 'rps-game';
+  const SAVE_MS = 6 * 60 * 60 * 1000;  // Forget an unfinished game after 6 hours
+  const ROLL_MS = 1000;                // Roll animation
+  const ROLL_MS_REDUCED = 300;         // Quick fade for prefers-reduced-motion
+  const SHAKE_THRESHOLD = 15;          // m/s², gravity excluded. Raise it if the phone rolls too easily.
+  const SHAKE_MOVES = 3;               // Strong movements needed...
+  const SHAKE_WINDOW_MS = 600;         // ...within this time
+  const SHAKE_GAP_MS = 60;             // One jolt must not count as several movements
+
+  /* ---------- Text ---------- */
+  const TEXT = {
+    en: {
+      title: 'Roll, pass, steal!',
+      how1: 'Sit in a circle. The youngest is Player 1. Count on to the left.',
+      how2: 'Shake the phone, tap the dice or press the spacebar to roll.',
+      how3: 'Do what the dice says, then pass the phone on.',
+      savedTitle: 'You have a game in progress.',
+      clockRuns: 'The clock is still running.',
+      continue: 'Continue game',
+      newGame: 'New game',
+      askPlayers: 'How many players?',
+      fewer: 'Fewer players',
+      more: 'More players',
+      player: n => `Player ${n}`,
+      round: n => `round ${n}`,
+      passTo: n => `Pass the phone to Player ${n}.`,
+      rollAgain: 'Only you still need a gift. Roll again.',
+      firstStarts: n => `Give the phone to Player ${n}, who won the first gift and starts.`,
+      start: 'Start',
+      openHeading: 'Opening',
+      mainHeading: 'Main game',
+      endHeading: 'The end',
+      openRules: 'Pile the wrapped gifts in the middle, with no names on them. Take turns to roll, youngest first. Roll a 6 to grab a gift, then stop rolling. After two rounds, 2, 4 and 6 all win.',
+      mainRules: 'The first player who grabbed a gift starts. Pass the phone left after each turn. Keep every gift wrapped.',
+      endText: 'The gift you hold is yours. Holding the gift you brought? Swap with the player on your left. Then open them all!',
+      sixWins: 'A 6 wins a gift',
+      evenWins: '2, 4 and 6 win a gift',
+      win: 'You win!',
+      winDetail: 'Grab a gift from the middle.',
+      lose: 'No gift yet',
+      allGifts: 'Everyone has a gift',
+      ready: 'Ready',
+      pause: 'Pause',
+      resume: 'Resume',
+      again: 'Play again',
+      hintShake: 'Shake the phone or tap the dice',
+      hintTap: 'Tap the dice to roll',
+      rolling: 'Rolling…',
+      paused: 'Paused',
+      pausedHint: 'Paused. Tap Resume to play on.',
+      timeUp: 'Time’s up! Finish this turn.',
+      rolled: n => `You rolled ${n}.`,
+      diceShows: n => `The dice shows ${n}`,
+      actions: [
+        ['Pass left', 'Everyone passes their gift to the player on their left.'],
+        ['Pass right, twice', 'Everyone passes their gift to the right. Then everyone does it again.'],
+        ['Steal!', 'Take the gift you want from any player. Give them yours in return.'],
+        ['Stir trouble', 'Point at two other players. They must swap gifts with each other.'],
+        ['Freeze', 'Nobody can move your gift until your next turn. Passes skip you.'],
+        ['Santa\'s choice', 'You are the boss. Pick any action from 1 to 5 and do it.']
+      ]
+    },
+    af: {
+      title: 'Gooi, gee aan, steel!',
+      how1: 'Sit in \'n kring. Die jongste is Speler 1. Tel na links verder.',
+      how2: 'Skud die foon, tik op die dobbelsteen of druk die spasiebalk om te gooi.',
+      how3: 'Doen wat die dobbelsteen sê en gee dan die foon aan.',
+      savedTitle: 'Julle is nog besig met \'n spel.',
+      clockRuns: 'Die tyd loop nog.',
+      continue: 'Gaan voort',
+      newGame: 'Nuwe spel',
+      askPlayers: 'Hoeveel spelers?',
+      fewer: 'Minder spelers',
+      more: 'Meer spelers',
+      player: n => `Speler ${n}`,
+      round: n => `rondte ${n}`,
+      passTo: n => `Gee die foon vir Speler ${n}.`,
+      rollAgain: 'Net jy kort nog \'n geskenk. Gooi weer.',
+      firstStarts: n => `Gee die foon vir Speler ${n}, wat die eerste geskenk gewen het en nou begin.`,
+      start: 'Begin',
+      openHeading: 'Eerste rondtes',
+      mainHeading: 'Hoofspel',
+      endHeading: 'Klaar gespeel',
+      openRules: 'Pak die toegedraaide geskenke in die middel, sonder name op. Maak beurte om te gooi, jongste eerste. Gooi \'n 6, gryp \'n geskenk en hou op gooi. Ná twee rondtes wen 2, 4 en 6.',
+      mainRules: 'Wie eerste \'n geskenk gegryp het, begin. Gee die foon ná elke beurt links aan. Hou elke geskenk toe.',
+      endText: 'Die geskenk by jou is joune. Het jy die geskenk wat jy gebring het? Ruil met die speler links. Maak dan oop!',
+      sixWins: 'Gooi \'n 6 en wen \'n geskenk',
+      evenWins: '2, 4 en 6 wen \'n geskenk',
+      win: 'Jy wen!',
+      winDetail: 'Gryp \'n geskenk uit die middel.',
+      lose: 'Nog niks nie',
+      allGifts: 'Almal het \'n geskenk',
+      ready: 'Gereed',
+      pause: 'Wag eers',
+      resume: 'Speel verder',
+      again: 'Speel weer',
+      hintShake: 'Skud die foon of tik op die dobbelsteen',
+      hintTap: 'Tik op die dobbelsteen om te gooi',
+      rolling: 'Die dobbelsteen rol…',
+      paused: 'Tyd staan stil',
+      pausedHint: 'Tik op “Speel verder” om aan te gaan.',
+      timeUp: 'Tyd is om! Maak hierdie beurt klaar.',
+      rolled: n => `Jy het ${n} gegooi.`,
+      diceShows: n => `Die dobbelsteen wys ${n}`,
+      actions: [
+        ['Gee links aan', 'Almal gee hul geskenk aan vir die speler links van hulle.'],
+        ['Twee keer regs', 'Almal gee hul geskenk na regs aan. Doen dit dan nog \'n keer.'],
+        ['Steel!', 'Vat enige speler se geskenk en gee joune in ruil.'],
+        ['Stook kwaad', 'Wys na twee ander spelers. Hulle moet geskenke met mekaar ruil.'],
+        ['Vries', 'Niemand mag jou geskenk vat of skuif voor jou volgende beurt nie. Aangee slaan jou oor.'],
+        ['Kersvader kies', 'Jy is die baas. Kies enige aksie van 1 tot 5 en doen dit.']
+      ]
+    }
+  };
+
+  /* ---------- State ---------- */
+  const $ = id => document.getElementById(id);
+  const S = {
+    lang: 'en',
+    screen: 'start',    // start | open | main | end
+    phase: 'idle',      // idle | rolling | result
+    value: 1,
+    win: false,
+    players: 6,
+    player: 1,          // whose turn it is; numbers run to the left around the circle
+    round: 1,           // opening round
+    hasGift: new Set(), // players who won a gift in the opening
+    first: 0,           // first player to win a gift
+    endAt: 0,           // timestamp at which the main game ends
+    left: GAME_MS,      // remaining time while paused
+    paused: false,
+    timeUp: false,
+    motion: false       // true once the phone has sent usable motion data
+  };
+  /* ---------- Saved game ---------- */
+  // Kept in this browser only, so a reload or a discarded tab does not lose the game.
+  const SAVED_FIELDS = ['screen', 'phase', 'value', 'win', 'players', 'player', 'round', 'first', 'endAt', 'left', 'paused', 'timeUp'];
+  let pending = null;       // a saved game waiting for "Continue game"
+
+  function save() {
+    // During a roll the save from before the roll stays, so a reload rolls again.
+    if (S.screen === 'start' || S.phase === 'rolling') return;
+    const data = { savedAt: Date.now(), hasGift: [...S.hasGift] };
+    for (const key of SAVED_FIELDS) data[key] = S[key];
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode */ }
+  }
+  function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ }
+  }
+  function loadSave() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+      const valid = d && Date.now() - d.savedAt < SAVE_MS
+        && ['open', 'main', 'end'].includes(d.screen) && ['idle', 'result'].includes(d.phase)
+        && Array.isArray(d.hasGift) && SAVED_FIELDS.every(key => key in d)
+        && d.value >= 1 && d.value <= 6
+        && d.players >= MIN_PLAYERS && d.players <= MAX_PLAYERS && d.player >= 1 && d.player <= d.players;
+      return valid ? d : null;
+    } catch { return null; }
+  }
+  function restore(d) {
+    for (const key of SAVED_FIELDS) S[key] = d[key];
+    S.hasGift = new Set(d.hasGift);
+    turnCube(S.value);
+    show(d.screen, d.phase);
+  }
+
+  const evenWins = () => S.round > 2;
+
+  // Next player to the left. The opening skips players who have a gift. 0 means everyone has one.
+  function nextPlayer() {
+    for (let i = 1; i <= S.players; i++) {
+      const n = (S.player - 1 + i) % S.players + 1;
+      if (S.screen === 'main' || !S.hasGift.has(n)) return n;
+    }
+    return 0;
+  }
+  const inGame = () => S.screen === 'open' || S.screen === 'main';
+
+  /* ---------- Rendering ---------- */
+  function render() {
+    const t = TEXT[S.lang];
+    const open = S.screen === 'open';
+    const result = S.phase === 'result';
+
+    document.documentElement.lang = S.lang;
+    document.title = t.title;
+    save();
+    document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t[el.dataset.t]; });
+    document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang)));
+
+    $('players').textContent = S.players;
+    $('fewer').setAttribute('aria-label', t.fewer);
+    $('more').setAttribute('aria-label', t.more);
+    $('fewer').setAttribute('aria-disabled', String(S.players <= MIN_PLAYERS));
+    $('more').setAttribute('aria-disabled', String(S.players >= MAX_PLAYERS));
+
+    for (const id of ['savedCard', 'continue', 'newGame']) $(id).hidden = !pending;
+    for (const id of ['steps', 'playersRow', 'start']) $(id).hidden = !!pending;
+    if (pending) {
+      $('savedTurn').textContent = t.player(pending.player) + (pending.screen === 'open' ? `, ${t.round(pending.round)}` : '');
+      $('savedNote').hidden = pending.screen !== 'main' || pending.paused || Date.now() >= pending.endAt;
+    }
+
+    $('startScreen').hidden = S.screen !== 'start';
+    $('playScreen').hidden = !inGame();
+    $('endScreen').hidden = S.screen !== 'end';
+    $('heading').hidden = S.screen === 'start';
+    $('heading').textContent = S.screen === 'start' ? '' : t[S.screen + 'Heading'];
+    if (!inGame()) return;
+
+    $('openStrip').hidden = !open;
+    $('timeStrip').hidden = open;
+    $('winRule').textContent = evenWins() ? t.evenWins : t.sixWins;
+    $('timeStrip').classList.toggle('up', S.timeUp);
+    $('timeNote').textContent = S.timeUp ? t.timeUp : S.paused ? t.paused : '';
+    $('pause').hidden = S.timeUp;
+    $('pause').textContent = S.paused ? t.resume : t.pause;
+    renderClock();
+
+    const [name, detail] = open
+      ? (S.win ? [t.win, t.winDetail] : [t.lose, ''])
+      : t.actions[S.value - 1];
+    $('panel').classList.toggle('win', result && open && S.win);
+    $('rules').hidden = result;
+    $('rules').textContent = open ? t.openRules : t.mainRules;
+    $('result').hidden = !result;
+    $('detail').hidden = !result || !detail;
+    const next = nextPlayer();
+    const nextText = S.timeUp ? ''
+      : !next ? t.firstStarts(S.first)
+      : next === S.player ? t.rollAgain : t.passTo(next);
+    $('next').hidden = !result || !nextText;
+    $('next').textContent = nextText;
+    $('resultNum').textContent = S.value;
+    $('resultName').textContent = name;
+    $('detail').textContent = detail;
+
+    // A 6 in the main game lets the player pick, so show what 1 to 5 do.
+    $('choices').hidden = !(result && !open && S.value === 6);
+    $('choices').replaceChildren(...t.actions.slice(0, 5).map(([n, d], i) => {
+      const li = document.createElement('li');
+      const num = document.createElement('span');
+      const text = document.createElement('span');
+      const bold = document.createElement('b');
+      num.className = 'num';
+      num.style.cssText = 'width:36px;height:36px;font-size:1.0625rem';
+      num.textContent = i + 1;
+      bold.textContent = /!$/.test(n) ? n : n + ':';
+      text.append(bold, ' ' + d);
+      li.append(num, text);
+      return li;
+    }));
+
+    $('waiting').hidden = result;
+    $('turn').textContent = t.player(S.player) + (open ? `, ${t.round(S.round)}` : '');
+    $('ready').hidden = !result;
+    $('ready').textContent = next ? t.ready : t.allGifts;
+    $('hint').textContent = S.phase === 'rolling' ? t.rolling
+      : S.paused ? t.pausedHint
+      : S.motion ? t.hintShake : t.hintTap;
+    $('dice').setAttribute('aria-label', result ? t.diceShows(S.value) : t.hintTap);
+    $('dice').setAttribute('aria-disabled', String(S.phase !== 'idle' || S.paused));
+
+    $('live').textContent = result
+      ? `${t.rolled(S.value)} ${/!$/.test(name) ? name : name + '.'} ${detail} ${nextText}`.replace(/\s+/g, ' ').trim()
+      : S.phase === 'idle' ? $('turn').textContent : '';
+  }
+
+  const timeLeft = () => S.paused ? S.left : Math.max(0, S.endAt - Date.now());
+
+  function renderClock() {
+    const s = Math.ceil(timeLeft() / 1000);
+    $('clock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function show(screen, phase = 'idle') {
+    S.screen = screen;
+    S.phase = phase;
+    render();
+    window.scrollTo(0, 0);
+    $(screen === 'start' ? 'startTitle' : 'heading').focus({ preventScroll: true });
+  }
+
+  /* ---------- Dice ---------- */
+  const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+  const FACE_AT = { 1: 'rotateY(0deg)', 2: 'rotateX(90deg)', 3: 'rotateY(90deg)', 4: 'rotateY(-90deg)', 5: 'rotateX(-90deg)', 6: 'rotateY(180deg)' };
+  const TURN_TO = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] };
+  let turns = 0;
+
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const face = document.createElement('span');
+    face.className = 'face';
+    face.style.transform = `${FACE_AT[n]} translateZ(calc(var(--dice) / 2))`;
+    for (const cell of PIPS[n]) {
+      const pip = document.createElement('i');
+      pip.style.gridArea = `${Math.ceil(cell / 3)} / ${(cell - 1) % 3 + 1}`;
+      face.append(pip);
+    }
+    $('cube').append(face);
+  }
+  function turnCube(n) {
+    const [x, y] = TURN_TO[n];
+    $('cube').style.transform = `rotateX(${x + 360 * turns}deg) rotateY(${y + 360 * turns}deg)`;
+  }
+
+  // Fair 1 to 6: 252 is the largest multiple of 6 that fits in a byte, so 252 to 255 are drawn again.
+  function randomDice() {
+    const byte = new Uint8Array(1);
+    do { crypto.getRandomValues(byte); } while (byte[0] >= 252);
+    return byte[0] % 6 + 1;
+  }
+
+  function roll() {
+    if (!inGame() || S.phase !== 'idle' || S.paused) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ms = reduced ? ROLL_MS_REDUCED : ROLL_MS;
+    const value = randomDice();
+    const scene = document.querySelector('.scene');
+
+    S.phase = 'rolling';
+    render();
+    scene.style.setProperty('--roll', ms + 'ms');
+    scene.classList.add(reduced ? 'fade' : 'hop');
+    $('cube').classList.toggle('spin', !reduced);
+    if (reduced) {
+      setTimeout(() => turnCube(value), ms / 2);
+    } else {
+      turns += 2;
+      turnCube(value);
+    }
+
+    setTimeout(() => {
+      scene.classList.remove('hop', 'fade');
+      S.value = value;
+      S.win = S.screen === 'open' && (value === 6 || (evenWins() && value % 2 === 0));
+      if (S.win) {
+        S.hasGift.add(S.player);
+        S.first = S.first || S.player;
+      }
+      S.phase = 'result';
+      render();
+      if (navigator.vibrate) navigator.vibrate(80);
+    }, ms);
+  }
+
+  function ready() {
+    if (!inGame() || S.phase !== 'result') return;
+    if (S.screen === 'main' && S.timeUp) return endGame();
+    const next = nextPlayer();
+    if (!next) return startMain();
+    if (S.screen === 'open' && next <= S.player) S.round++;   // back past Player 1
+    S.player = next;
+    S.phase = 'idle';
+    moves.length = 0;
+    render();
+    window.scrollTo(0, 0);
+    $('dice').focus({ preventScroll: true });
+  }
+
+  /* ---------- Shake ---------- */
+  const moves = [];         // times of recent strong movements
+  let gravity = null;       // slow-moving average, used only without `acceleration`
+  let lastMove = null;      // direction of the last counted movement
+  let armed = true;         // true when the next strong sample is a new movement
+
+  const usable = a => a && a.x != null && a.y != null && a.z != null;
+
+  function onMotion(e) {
+    let v;
+    if (usable(e.acceleration)) {
+      v = [e.acceleration.x, e.acceleration.y, e.acceleration.z];
+    } else if (usable(e.accelerationIncludingGravity)) {
+      const g = e.accelerationIncludingGravity;
+      const raw = [g.x, g.y, g.z];
+      gravity = gravity ? gravity.map((old, i) => old * 0.9 + raw[i] * 0.1) : raw;
+      v = raw.map((n, i) => n - gravity[i]);
+    } else {
+      return;
+    }
+    if (!S.motion) { S.motion = true; render(); }
+
+    if (!inGame() || S.phase !== 'idle' || S.paused) { moves.length = 0; return; }
+
+    // A new movement starts when the force drops away or reverses direction.
+    const force = Math.hypot(...v);
+    const reversed = lastMove && v.reduce((sum, n, i) => sum + n * lastMove[i], 0) < 0;
+    if (force < SHAKE_THRESHOLD * 0.6 || (reversed && force > SHAKE_THRESHOLD)) armed = true;
+    if (force <= SHAKE_THRESHOLD || !armed) return;
+
+    const now = performance.now();
+    if (moves.length && now - moves[moves.length - 1] < SHAKE_GAP_MS) return;
+    armed = false;
+    lastMove = v;
+    moves.push(now);
+    while (now - moves[0] > SHAKE_WINDOW_MS) moves.shift();
+    if (moves.length >= SHAKE_MOVES) { moves.length = 0; roll(); }
+  }
+
+  // Must be called directly from a tap: iPhones reject the request otherwise.
+  // If access is denied or missing, S.motion stays false and the hint says "Tap the dice to roll".
+  function askForMotion() {
+    const listen = () => window.addEventListener('devicemotion', onMotion);
+    const DME = window.DeviceMotionEvent;
+    if (!DME) return;
+    if (typeof DME.requestPermission !== 'function') return listen();
+    try {
+      DME.requestPermission().then(r => { if (r === 'granted') listen(); }).catch(() => {});
+    } catch { /* continue with tapping */ }
+  }
+
+  /* ---------- Sound and wake lock ---------- */
+  let audio = null;
+  function unlockAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state !== 'running') audio.resume().catch(() => {});
+    } catch { /* no sound on this browser */ }
+  }
+  function chime() {
+    unlockAudio();
+    if (!audio) return;
+    [660, 880, 1320].forEach((hz, i) => {
+      const at = audio.currentTime + 0.05 + i * 0.22;
+      const osc = audio.createOscillator();
+      const vol = audio.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = hz;
+      vol.gain.setValueAtTime(0.0001, at);
+      vol.gain.exponentialRampToValueAtTime(0.5, at + 0.02);
+      vol.gain.exponentialRampToValueAtTime(0.0001, at + 0.4);
+      osc.connect(vol).connect(audio.destination);
+      osc.start(at);
+      osc.stop(at + 0.45);
+    });
+  }
+
+  let wakeLock = null;
+  async function keepAwake() {
+    if (!navigator.wakeLock || !inGame() || document.hidden || (wakeLock && !wakeLock.released)) return;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      if (!inGame()) letSleep();
+    } catch { /* refused, for example in battery saver mode */ }
+  }
+  function letSleep() {
+    if (wakeLock) wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+
+  /* ---------- Game flow ---------- */
+  function startGame() {
+    askForMotion();
+    unlockAudio();
+    Object.assign(S, { player: 1, round: 1, hasGift: new Set(), first: 0, win: false, paused: false, timeUp: false, left: GAME_MS });
+    show('open');
+    keepAwake();
+  }
+  function continueGame() {
+    askForMotion();
+    unlockAudio();
+    const d = pending;
+    pending = null;
+    restore(d);
+    tick();                        // the clock may have run out while the page was closed
+    keepAwake();
+  }
+  function startMain() {
+    S.player = S.first;
+    moves.length = 0;
+    S.endAt = Date.now() + GAME_MS;
+    show('main');
+    keepAwake();
+  }
+  function togglePause() {
+    if (S.timeUp) return;
+    if (S.paused) {
+      S.endAt = Date.now() + S.left;
+      S.paused = false;
+    } else {
+      tick();                      // the clock may have run out since the last tick
+      if (S.timeUp) return;
+      S.left = timeLeft();
+      S.paused = true;
+    }
+    render();
+  }
+  function tick() {
+    if (S.screen !== 'main' || S.paused || S.timeUp) return;
+    if (timeLeft() > 0) return renderClock();
+    S.timeUp = true;
+    render();
+    chime();
+  }
+  function endGame() {
+    show('end');
+    letSleep();
+  }
+  setInterval(tick, 250);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    tick();
+    keepAwake();
+  });
+
+  /* ---------- Input ---------- */
+  // One gate for every tap: nothing responds while the dice is rolling.
+  document.addEventListener('click', e => {
+    if (S.phase === 'rolling') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (inGame()) unlockAudio();   // phones can suspend audio after a lock
+  }, true);
+
+  function setPlayers(n) {
+    S.players = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, n));
+    render();
+  }
+  $('fewer').addEventListener('click', () => setPlayers(S.players - 1));
+  $('more').addEventListener('click', () => setPlayers(S.players + 1));
+  $('start').addEventListener('click', startGame);
+  $('dice').addEventListener('click', roll);
+  $('ready').addEventListener('click', ready);
+  $('pause').addEventListener('click', togglePause);
+  $('again').addEventListener('click', () => { clearSave(); show('start'); });
+  $('continue').addEventListener('click', continueGame);
+  $('newGame').addEventListener('click', () => { pending = null; show('start'); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+    S.lang = b.dataset.lang;
+    try { localStorage.setItem('rps-lang', S.lang); } catch { /* private mode */ }
+    render();
+  }));
+
+  // During play the spacebar belongs to the dice. On the Start and End screens it
+  // still presses a focused button, but it never scrolls the page.
+  let swallowSpace = false;
+  window.addEventListener('keydown', e => {
+    if (e.repeat && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); return; }
+    if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey) return;
+    swallowSpace = inGame() || !(e.target instanceof HTMLButtonElement);
+    if (!swallowSpace) return;
+    e.preventDefault();
+    if (S.phase === 'result') ready();
+    else roll();
+  }, true);
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space' && swallowSpace) { e.preventDefault(); swallowSpace = false; }
+  }, true);
+
+  /* ---------- Begin ---------- */
+  let saved = null;
+  try { saved = localStorage.getItem('rps-lang'); } catch { /* private mode */ }
+  S.lang = TEXT[saved] ? saved : /^af/i.test(navigator.language) ? 'af' : 'en';
+  turnCube(1);
+  const found = loadSave();
+  if (found && found.screen === 'end') {
+    restore(found);
+  } else {
+    pending = found;
+    render();
+  }
+})();
+</script>
+</body>
+</html>
