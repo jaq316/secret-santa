@@ -72,21 +72,22 @@
   main, section { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 
   /* Start and End */
-  .poster { justify-content: center; gap: 18px; }
+  .poster { justify-content: center; gap: 12px; }
   .poster h1 { font-size: clamp(3rem, 15vw, 5rem); line-height: .98; }
   .card { background: var(--white); border-radius: 32px; padding: 22px; }
-  .steps { list-style: none; counter-reset: s; display: grid; gap: 14px; }
+  .steps { list-style: none; counter-reset: s; display: grid; gap: 10px; padding: 16px 20px; font-size: 1rem; }
   .steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: center; }
   .steps li::before { content: counter(s); }
   .steps li::before, .num {
     display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
     background: var(--yellow); color: var(--green); font-weight: 800;
   }
-  .players { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 22px; border-radius: 32px; background: var(--white); font-weight: 800; }
-  .players > span { flex: 1; line-height: 1.2; }
-  .players button { flex: none; width: 48px; padding: 0; font-size: 1.75rem; line-height: 1; }
-  .players button[aria-disabled="true"] { opacity: .35; cursor: default; }
-  .players output { flex: none; min-width: 44px; text-align: center; font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+  .settings { display: grid; gap: 6px; padding: 8px 8px 8px 20px; border-radius: 32px; background: var(--white); font-weight: 800; }
+  .settings > div { display: flex; align-items: center; gap: 4px; }
+  .settings span { flex: 1; line-height: 1.2; }
+  .settings button { flex: none; width: 48px; padding: 0; font-size: 1.75rem; line-height: 1; }
+  .settings button[aria-disabled="true"] { opacity: .35; cursor: default; }
+  .settings output { flex: none; min-width: 44px; text-align: center; font-size: 1.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
   #savedCard { display: grid; gap: 8px; }
   #savedCard h2 { font-size: 1.875rem; }
   #endText { font-size: 1.5rem; font-weight: 700; line-height: 1.35; }
@@ -177,11 +178,19 @@
         <li><span data-t="how2"></span></li>
         <li><span data-t="how3"></span></li>
       </ol>
-      <div id="playersRow" class="players" role="group" aria-labelledby="askPlayers">
-        <span id="askPlayers" data-t="askPlayers"></span>
-        <button type="button" id="fewer" class="yellow">−</button>
-        <output id="players"></output>
-        <button type="button" id="more" class="yellow">+</button>
+      <div id="settings" class="settings">
+        <div role="group" aria-labelledby="askPlayers">
+          <span id="askPlayers" data-t="askPlayers"></span>
+          <button type="button" id="fewer" class="yellow">−</button>
+          <output id="players"></output>
+          <button type="button" id="more" class="yellow">+</button>
+        </div>
+        <div role="group" aria-labelledby="askMinutes">
+          <span id="askMinutes" data-t="askMinutes"></span>
+          <button type="button" id="shorter" class="yellow">−</button>
+          <output id="minutes"></output>
+          <button type="button" id="longer" class="yellow">+</button>
+        </div>
       </div>
       <button type="button" id="start" class="big red" data-t="start"></button>
     </section>
@@ -226,7 +235,9 @@
   'use strict';
 
   /* ---------- Settings ---------- */
-  const GAME_MS = 10 * 60 * 1000;      // Main game length
+  const DEFAULT_MINUTES = 10;          // Main game length; players can change it on the Start screen
+  const MIN_MINUTES = 1;
+  const MAX_MINUTES = 60;
   const MIN_PLAYERS = 3;               // "Stir trouble" needs two other players
   const MAX_PLAYERS = 30;
   const SAVE_KEY = 'rps-game';
@@ -252,6 +263,9 @@
       askPlayers: 'How many players?',
       fewer: 'Fewer players',
       more: 'More players',
+      askMinutes: 'Game time in minutes',
+      shorter: 'Less time',
+      longer: 'More time',
       player: n => `Player ${n}`,
       round: n => `round ${n}`,
       passTo: n => `Pass the phone to Player ${n}.`,
@@ -303,6 +317,9 @@
       askPlayers: 'Hoeveel spelers?',
       fewer: 'Minder spelers',
       more: 'Meer spelers',
+      askMinutes: 'Speeltyd in minute',
+      shorter: 'Minder tyd',
+      longer: 'Meer tyd',
       player: n => `Speler ${n}`,
       round: n => `rondte ${n}`,
       passTo: n => `Gee die foon vir Speler ${n}.`,
@@ -358,14 +375,15 @@
     hasGift: new Set(), // players who won a gift in the opening
     first: 0,           // first player to win a gift
     endAt: 0,           // timestamp at which the main game ends
-    left: GAME_MS,      // remaining time while paused
+    minutes: DEFAULT_MINUTES,  // main game length
+    left: 0,            // remaining time while paused
     paused: false,
     timeUp: false,
     motion: false       // true once the phone has sent usable motion data
   };
   /* ---------- Saved game ---------- */
   // Kept in this browser only, so a reload or a discarded tab does not lose the game.
-  const SAVED_FIELDS = ['screen', 'phase', 'value', 'win', 'players', 'player', 'round', 'first', 'endAt', 'left', 'paused', 'timeUp'];
+  const SAVED_FIELDS = ['screen', 'phase', 'value', 'win', 'players', 'minutes', 'player', 'round', 'first', 'endAt', 'left', 'paused', 'timeUp'];
   let pending = null;       // a saved game waiting for "Continue game"
 
   function save() {
@@ -381,10 +399,12 @@
   function loadSave() {
     try {
       const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (d && !('minutes' in d)) d.minutes = DEFAULT_MINUTES;   // saved by an older version
       const valid = d && Date.now() - d.savedAt < SAVE_MS
         && ['open', 'main', 'end'].includes(d.screen) && ['idle', 'result'].includes(d.phase)
         && Array.isArray(d.hasGift) && SAVED_FIELDS.every(key => key in d)
         && d.value >= 1 && d.value <= 6
+        && d.minutes >= MIN_MINUTES && d.minutes <= MAX_MINUTES
         && d.players >= MIN_PLAYERS && d.players <= MAX_PLAYERS && d.player >= 1 && d.player <= d.players;
       return valid ? d : null;
     } catch { return null; }
@@ -396,6 +416,7 @@
     show(d.screen, d.phase);
   }
 
+  const gameMs = () => S.minutes * 60 * 1000;
   const evenWins = () => S.round > 2;
 
   // Next player to the left. The opening skips players who have a gift. 0 means everyone has one.
@@ -409,6 +430,10 @@
   const inGame = () => S.screen === 'open' || S.screen === 'main';
 
   /* ---------- Rendering ---------- */
+  const COUNTERS = [
+    { key: 'players', down: 'fewer', up: 'more', min: MIN_PLAYERS, max: MAX_PLAYERS },
+    { key: 'minutes', down: 'shorter', up: 'longer', min: MIN_MINUTES, max: MAX_MINUTES }
+  ];
   function render() {
     const t = TEXT[S.lang];
     const open = S.screen === 'open';
@@ -420,14 +445,16 @@
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t[el.dataset.t]; });
     document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang)));
 
-    $('players').textContent = S.players;
-    $('fewer').setAttribute('aria-label', t.fewer);
-    $('more').setAttribute('aria-label', t.more);
-    $('fewer').setAttribute('aria-disabled', String(S.players <= MIN_PLAYERS));
-    $('more').setAttribute('aria-disabled', String(S.players >= MAX_PLAYERS));
+    for (const c of COUNTERS) {
+      $(c.key).textContent = S[c.key];
+      $(c.down).setAttribute('aria-label', t[c.down]);
+      $(c.up).setAttribute('aria-label', t[c.up]);
+      $(c.down).setAttribute('aria-disabled', String(S[c.key] <= c.min));
+      $(c.up).setAttribute('aria-disabled', String(S[c.key] >= c.max));
+    }
 
     for (const id of ['savedCard', 'continue', 'newGame']) $(id).hidden = !pending;
-    for (const id of ['steps', 'playersRow', 'start']) $(id).hidden = !!pending;
+    for (const id of ['steps', 'settings', 'start']) $(id).hidden = !!pending;
     if (pending) {
       $('savedTurn').textContent = t.player(pending.player) + (pending.screen === 'open' ? `, ${t.round(pending.round)}` : '');
       $('savedNote').hidden = pending.screen !== 'main' || pending.paused || Date.now() >= pending.endAt;
@@ -683,7 +710,7 @@
   function startGame() {
     askForMotion();
     unlockAudio();
-    Object.assign(S, { player: 1, round: 1, hasGift: new Set(), first: 0, win: false, paused: false, timeUp: false, left: GAME_MS });
+    Object.assign(S, { player: 1, round: 1, hasGift: new Set(), first: 0, win: false, paused: false, timeUp: false, left: gameMs() });
     show('open');
     keepAwake();
   }
@@ -699,7 +726,7 @@
   function startMain() {
     S.player = S.first;
     moves.length = 0;
-    S.endAt = Date.now() + GAME_MS;
+    S.endAt = Date.now() + gameMs();
     show('main');
     keepAwake();
   }
@@ -742,12 +769,14 @@
     if (inGame()) unlockAudio();   // phones can suspend audio after a lock
   }, true);
 
-  function setPlayers(n) {
-    S.players = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, n));
-    render();
+  for (const c of COUNTERS) {
+    const change = by => {
+      S[c.key] = Math.min(c.max, Math.max(c.min, S[c.key] + by));
+      render();
+    };
+    $(c.down).addEventListener('click', () => change(-1));
+    $(c.up).addEventListener('click', () => change(1));
   }
-  $('fewer').addEventListener('click', () => setPlayers(S.players - 1));
-  $('more').addEventListener('click', () => setPlayers(S.players + 1));
   $('start').addEventListener('click', startGame);
   $('dice').addEventListener('click', roll);
   $('ready').addEventListener('click', ready);
